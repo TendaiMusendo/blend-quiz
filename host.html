@@ -128,12 +128,13 @@ const PLAY=location.origin+location.pathname.replace(/[^/]*$/,''),TOTAL=21,pics=
 const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]+/g,' ').replace(/ +/g,' ').trim();
 function lev(a,b){if(a===b)return 0;const m=a.length,n=b.length;if(!m||!n)return m+n;let p=[...Array(n+1).keys()];
   for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+const STOP=new Set(['the','and','man','lord','from','mr','mrs']),word=t=>t.length>=3&&!STOP.has(t);
 const near=(g,c)=>g===c||lev(g,c)<=(c.length>=8?2:c.length>=4?1:0);
 function hit(guess,answer){
   const g=norm(guess); if(!g) return 0;
   for(const v of (answer||'').split('/')){const c=norm(v); if(!c) continue;
     if(near(g,c)) return 1;
-    const ct=c.split(' ').filter(t=>t.length>=3), gt=g.split(' ').filter(t=>t.length>=3);
+    const ct=c.split(' ').filter(word), gt=g.split(' ').filter(word);
     if(gt.some(x=>ct.some(y=>near(x,y)))) return 1;}
   return 0;
 }
