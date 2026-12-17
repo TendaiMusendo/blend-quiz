@@ -122,7 +122,7 @@ const el=(t,p,txt)=>{const e=document.createElement(t);if(p)Object.assign(e,p);i
 let code=new URLSearchParams(location.search).get('k')||'';
 try{code=code||localStorage.getItem('blendhost')||''}catch(e){}
 let state=null,tab='setup',stageQ=null,revealed=false;
-const PLAY=location.origin+'/',TOTAL=21,pics={};
+const PLAY=location.origin+location.pathname.replace(/[^/]*$/,''),TOTAL=21,pics={};
 
 /* ---------- scoring ---------- */
 const norm=s=>(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]+/g,' ').replace(/ +/g,' ').trim();
