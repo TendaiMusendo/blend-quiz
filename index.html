@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who's in the blend?</title>
+<style>
+:root{--bg:#14121f;--card:#1f1c30;--ink:#f4f1ff;--mute:#a59fc4;--a:#ff5d8f;--b:#3dd6c6;--line:#34304d}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:30px;line-height:1.1;margin:8px 0 6px;letter-spacing:-.02em}
+h1 span:first-child{color:var(--a)}h1 span:last-child{color:var(--b)}
+p{color:var(--mute);margin:6px 0 16px}
+label{display:block;font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);margin:14px 0 6px}
+input{width:100%;padding:15px 14px;font-size:18px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);outline:none}
+input:focus{border-color:var(--b)}
+#g1:focus{border-color:var(--a)}
+button{font:inherit;font-weight:700;width:100%;margin-top:18px;padding:15px 18px;border-radius:12px;border:0;background:var(--ink);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:2px solid var(--line)}
+.pic{aspect-ratio:1/1;width:100%;border-radius:18px;background:var(--card);display:grid;place-items:center;overflow:hidden;color:var(--mute);text-align:center}
+.pic img{width:100%;height:100%;object-fit:contain;display:block}
+.top{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);margin-bottom:10px}
+.tick{margin:18px 0 0;padding:16px;border-radius:14px;background:var(--card);border:2px solid var(--b)}
+.tick b{color:var(--b);display:block;font-size:20px}
+.pulse{width:14px;height:14px;border-radius:50%;background:var(--b);display:inline-block;margin-right:8px;animation:p 1.4s infinite}
+@keyframes p{50%{opacity:.25}}
+#status{font-size:13px;color:var(--mute);min-height:20px;margin-top:12px;text-align:center}
+#status.bad{color:var(--a)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <section id="join" hidden>
+    <h1><span>Who's in</span> <span>the blend?</span></h1>
+    <p>Each picture is two people blended into one face. Type who you think they are.</p>
+    <label for="name">Your name</label>
+    <input id="name" maxlength="40" autocomplete="name" placeholder="e.g. Sam Carter">
+    <button id="start">Join</button>
+  </section>
+
+  <section id="lobby" hidden>
+    <h1><span>You're in,</span> <span id="hello"></span></h1>
+    <p><span class="pulse"></span>Waiting for the host to start. Keep this page open.</p>
+  </section>
+
+  <section id="quiz" hidden>
+    <div class="top"><span id="who"></span><span id="count"></span></div>
+    <div class="pic" id="pic"></div>
+    <div id="form">
+      <label for="g1">Person one</label>
+      <input id="g1" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="Name">
+      <label for="g2">Person two</label>
+      <input id="g2" maxlength="60" autocomplete="off" autocapitalize="words" placeholder="Name">
+      <button id="submit">Submit</button>
+    </div>
+    <div id="sent" hidden>
+      <div class="tick"><b>Submitted</b><span id="mine"></span></div>
+      <p style="margin-top:14px"><span class="pulse"></span>Waiting for the next picture.</p>
+      <button class="ghost" id="change">Change my answer</button>
+    </div>
+  </section>
+
+  <section id="done" hidden>
+    <h1><span>That's</span> <span>all 21.</span></h1>
+    <p id="doneMsg"></p>
+    <p>Watch the big screen for the scores.</p>
+  </section>
+  <div id="status"></div>
+</main>
+<script>
+const API='https://ljgetyuuhzmdgsbnoklf.supabase.co/rest/v1/rpc/';
+const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxqZ2V0eXV1aHptZGdzYm5va2xmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1MTIzMDAsImV4cCI6MjExMzA4ODMwMH0.o5BjrhCZ1Lly_kv2VLLiFvanvSGL7tXJr7D7n8kV9e8';
+async function rpc(fn,args){
+  const r=await fetch(API+fn,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'},body:JSON.stringify(args||{})});
+  if(!r.ok) throw new Error('Error '+r.status);
+  const t=await r.text(); return t?JSON.parse(t):null;
+}
+const $=id=>document.getElementById(id), TOTAL=21, LS='blendquiz2';
+let st={id:null,name:'',answers:{},epoch:null};
+try{Object.assign(st,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
+if(!st.id) st.id=(crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g,()=>(Math.random()*16|0).toString(16)));
+const keep=()=>{try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}};
+const imgs={};
+let srvQ=null,shownQ=null,editing=true,current='',offline=false;
+function show(id){if(current===id)return;current=id;for(const s of ['join','lobby','quiz','done'])$(s).hidden=s!==id;window.scrollTo(0,0)}
+function say(msg,bad){$('status').textContent=msg||'';$('status').className=bad?'bad':''}
+let saving=null,dirty=false;
+function save(){
+  dirty=true; if(saving) return saving;
+  saving=(async()=>{
+    while(dirty){dirty=false;
+      try{await rpc('quiz_save',{p_id:st.id,p_name:st.name,p_answers:st.answers})}
+      catch(e){say('Not saved yet, retrying. Check your signal.',true);dirty=true;await new Promise(r=>setTimeout(r,2000))}
+    }
+    saving=null;
+  })();
+  return saving;
+}
+function loadImg(n){
+  if(n<1||n>TOTAL) return Promise.resolve(null);
+  if(!(n in imgs)) imgs[n]=rpc('quiz_image',{p_n:n}).catch(()=>{delete imgs[n];return null});
+  return imgs[n];
+}
+async function showPicture(n){
+  const pic=$('pic');pic.textContent='Loading picture...';
+  const src=await loadImg(n); if(shownQ!==n) return;
+  pic.textContent='';
+  if(src&&src.indexOf('data:image/')===0){const im=new Image();im.alt='Blended face '+n;im.src=src;pic.appendChild(im)}
+  else pic.textContent='Look at the big screen for picture '+n+'.';
+}
+function view(){
+  if(!st.name){show('join');return}
+  if(srvQ===null) return;
+  if(srvQ===0){shownQ=null;$('hello').textContent=st.name;show('lobby');return}
+  if(srvQ>TOTAL){shownQ=null;$('doneMsg').textContent='Thanks '+st.name+'. You answered '+Object.keys(st.answers).length+' of '+TOTAL+'.';show('done');return}
+  if(shownQ!==srvQ){
+    shownQ=srvQ;const a=st.answers[srvQ];editing=!a;
+    $('g1').value=a?a[0]:'';$('g2').value=a?a[1]:'';
+    $('who').textContent=st.name;$('count').textContent='Picture '+srvQ+' of '+TOTAL;
+    showPicture(srvQ);loadImg(srvQ+1);current='';
+  }
+  const a=st.answers[shownQ];
+  $('form').hidden=!editing;$('sent').hidden=editing;
+  if(!editing&&a)$('mine').textContent=(a[0]||'?')+' + '+(a[1]||'?');
+  show('quiz');
+}
+async function poll(){
+  try{
+    const s=await rpc('quiz_state',{p_id:st.id});
+    if(st.epoch!==null&&s.epoch!==st.epoch){st.name='';st.answers={};shownQ=null}
+    st.epoch=s.epoch;keep();srvQ=s.q;
+    if(st.name&&!s.known) save();
+    if(offline){offline=false;say('')}
+    view();
+  }catch(e){offline=true;say('Connection lost, retrying...',true)}
+}
+$('start').onclick=()=>{
+  const v=$('name').value.trim(); if(!v){say('Type your name first.',true);return}
+  st.name=v;keep();say('');save();view();poll();
+};
+$('name').addEventListener('keydown',e=>{if(e.key==='Enter')$('start').click()});
+$('submit').onclick=()=>{
+  const a=$('g1').value.trim(),b=$('g2').value.trim();
+  if(!a&&!b){say('Type at least one name.',true);return}
+  st.answers[shownQ]=[a,b];keep();editing=false;say('');save();view();
+};
+$('change').onclick=()=>{editing=true;view();$('g1').focus()};
+$('g1').addEventListener('keydown',e=>{if(e.key==='Enter')$('g2').focus()});
+$('g2').addEventListener('keydown',e=>{if(e.key==='Enter'){$('g2').blur();$('submit').click()}});
+view();poll();setInterval(poll,2000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+</script>
+</body>
+</html>
